@@ -12,7 +12,7 @@ export interface NativeRequest {
 // Boots the real desktop renderer with only the native IPC boundary replaced. The `fetch`
 // command parks each request until the test answers it and streams the body through the real
 // Channel; events are routed between the windows of one context like the native event bus.
-const BOOTSTRAP = (label: string) => `
+const BOOTSTRAP = (label: string, captureModels: boolean) => `
     import { mockIPC, mockWindows } from '/node_modules/@tauri-apps/api/mocks.js';
     mockWindows(${JSON.stringify(label)});
     window.__TAURI__ = {};
@@ -40,6 +40,10 @@ const BOOTSTRAP = (label: string) => `
                 window.deliverEvent(args);
                 return window.broadcastEvent(args);
             case 'fetch':
+                // Tests not driving discovery simulate a Provider without a models endpoint.
+                if (!${captureModels} && args.request.method === 'GET' && new URL(args.request.url).pathname.endsWith('/models')) {
+                    return { status: 404, statusText: 'Not Found', headers: [] };
+                }
                 return new Promise((resolve) =>
                     native.fetches.push({ ...args.request, channel: args.onBody, sent: 0, resolve })
                 );
@@ -55,7 +59,7 @@ const BOOTSTRAP = (label: string) => `
 
 // One config file per browser context, shared by its windows: like the native update_config
 // command, an update merges the written keys into the file.
-export async function desktop(context: BrowserContext, config: Config = {}) {
+export async function desktop(context: BrowserContext, config: Config = {}, { captureModels = false } = {}) {
     let file = config
     await context.exposeFunction('readConfig', () => JSON.stringify(file))
     await context.exposeFunction('updateConfig', (setJson: string) => {
@@ -70,7 +74,7 @@ export async function desktop(context: BrowserContext, config: Config = {}) {
         async open(label = 'translator', page?: Page) {
             page ??= await context.newPage()
             await page.route(/\/src\/tauri\/index\.tsx$/, (route) =>
-                route.fulfill({ contentType: 'text/javascript', body: BOOTSTRAP(label) })
+                route.fulfill({ contentType: 'text/javascript', body: BOOTSTRAP(label, captureModels) })
             )
             await page.goto('http://127.0.0.1:3333/src/tauri/index.html')
             return page

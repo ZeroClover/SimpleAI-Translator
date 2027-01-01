@@ -338,10 +338,16 @@ export async function getSettings(): Promise<ISettings> {
 
 // Persists only the fields in `settings` with one storage write; fields it omits keep their stored
 // values. Returns the fields as written.
-export async function setSettings(settings: Partial<ISettings>): Promise<Partial<ISettings>> {
+export async function setSettings(
+    settings: Partial<ISettings> | ((current: ISettings) => Partial<ISettings>)
+): Promise<Partial<ISettings>> {
     const browser = await getBrowser()
     const storedSettings = await browser.storage.sync.get(Object.keys(settingKeys))
-    const sanitized = sanitizeSettingsForStorage(settings, storedSettings)
+    const changes = typeof settings === 'function' ? settings(normalizeSettings(storedSettings)) : settings
+    if (!Object.keys(changes).length) {
+        return {}
+    }
+    const sanitized = sanitizeSettingsForStorage(changes, storedSettings)
     await browser.storage.sync.set(sanitized)
     return sanitized
 }

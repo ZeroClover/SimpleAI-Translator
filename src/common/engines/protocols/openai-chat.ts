@@ -11,6 +11,7 @@ import {
     IEngine,
     IMessageRequest,
     IModel,
+    ModelFetcher,
     sendProtocolRequest,
     StructuredOutputRequest,
 } from '../interfaces'
@@ -88,9 +89,11 @@ export function getReasoningEffort(
     return providerConfig.reasoningEffort ?? 'medium'
 }
 
-export async function listModels(providerConfig: ProviderConfig): Promise<string[]> {
+export async function listModels(
+    providerConfig: ProviderConfig,
+    fetcher: ModelFetcher = getUniversalFetch()
+): Promise<string[]> {
     try {
-        const fetcher = getUniversalFetch()
         const resp = await fetcher(normalizeAPIEndpoint(providerConfig.endpoint, MODELS_PATH, DEFAULT_ENDPOINT), {
             method: 'GET',
             headers: getHeaders(providerConfig),
@@ -114,8 +117,8 @@ export async function listModels(providerConfig: ProviderConfig): Promise<string
 export class OpenAIChatEngine implements IEngine {
     constructor(private readonly providerConfig: EngineProviderConfig) {}
 
-    async listModels(): Promise<IModel[]> {
-        return (await listModels(this.providerConfig)).map((id) => ({ id, name: id }))
+    async listModels(fetcher?: ModelFetcher): Promise<IModel[]> {
+        return (await listModels(this.providerConfig, fetcher)).map((id) => ({ id, name: id }))
     }
 
     async sendMessage(req: IMessageRequest): Promise<void> {

@@ -46,7 +46,7 @@ interface ProviderConfig {
 
 ProviderConfig SHALL 只保存连接与鉴权信息、回退模型名以及该 Provider 发现到的模型候选列表。系统 SHALL NOT 在 ProviderConfig 中保存模型级 Thinking / Reasoning 设置或 Structured Output 设置。归一化时系统 SHALL 只保留上述字段,`modelOptions` 中非字符串或空白项 SHALL 被丢弃,`model` 不是字符串时 SHALL 回退为 `modelOptions[0]` 或空字符串。
 
-`model` 只在两种情况下被写入:编辑表单保存时沿用原值(新建时为空字符串),以及刷新模型时若当前为空则取刷新结果的第一项。用户在设置页或主界面选择的模型 SHALL 记录在 `settings.defaultModel` 中,而不是回写 `ProviderConfig.model`。
+`model` 只在两种情况下被写入:编辑表单保存时沿用原值(新建时为空字符串),以及刷新得到非空列表时若当前为空或已不在列表中则取结果的第一项。用户在设置页或主界面选择的模型 SHALL 记录在 `settings.defaultModel` 中,而不是回写 `ProviderConfig.model`。
 
 #### Scenario: 创建配置后字段稳定
 
@@ -206,9 +206,17 @@ ModelSelection SHALL 只标识默认 Provider 与模型名。系统 SHALL NOT �
 
 ### Requirement: 通过 API 动态发现可用模型
 
-系统 SHALL 为每个 `ProviderProtocol` 实现 `listModels`,在设置页 Provider 列表某一行点击 "Refresh" 按钮时调用,返回该 endpoint + apiKey 凭据下可用的模型 id 列表。请求 SHALL 附带 ProviderConfig 的 `extraHeaders`,整个列表获取(含分页的全部请求)SHALL 在 15 秒后超时。`listModels` SHALL NOT 向调用方抛出错误:非 2xx 响应、网络错误、超时或响应不含 `data` 数组时 SHALL 返回空列表。
+各协议 SHALL 实现 `listModels`，按 Provider 的 endpoint、apiKey 和 `extraHeaders` 获取可用模型 id。全部分页共用 15 秒超时。非 2xx、网络错误、超时或缺少 `data` 数组时 SHALL 返回空列表而非抛错。
 
-刷新得到的 id SHALL 先经 `filterChatModels` 过滤,再经 `sortModelIds` 按自然数字顺序(大小写不敏感)排序;结果非空时 SHALL 整体替换该 ProviderConfig 的 `modelOptions`,且若该 ProviderConfig 的 `model` 为空,SHALL 设为结果第一项;结果为空时 SHALL 保持原有 `modelOptions` 与设置不变。
+手动与自动刷新 SHALL 丢弃空白 id，经 `filterChatModels` 过滤和 `sortModelIds` 自然排序（大小写不敏感）后，用非空结果替换该 Provider 的 `modelOptions`，清理列表外的模型偏好。若回退模型 `model` 不在新列表中，SHALL 改为第一项。结果为空或请求失败时 SHALL 保持原设置不变。刷新 SHALL NOT 触发翻译。
+
+#### Scenario: 启动及定时自动刷新
+
+-   **WHEN** 桌面应用启动、浏览器启动或扩展安装、更新时，以及此后每运行 24 小时
+-   **THEN** 系统 SHALL 在后台刷新所有已配置且 API Key 非空的 Provider，桌面端仅由翻译主窗口调度，扩展使用 `alarms`
+-   **AND** 自动刷新 SHALL NOT 弹出权限请求或错误提示；扩展 SHALL 跳过尚未授权的站点
+-   **AND** 某个 Provider 刷新失败 SHALL NOT 阻止其它 Provider 更新
+-   **AND** 刷新完成时 SHALL 基于最新设置保存，忽略请求期间已删除或更改的 Provider 的旧结果
 
 #### Scenario: 刷新 OpenAI Chat 模型列表
 
@@ -231,7 +239,7 @@ ModelSelection SHALL 只标识默认 Provider 与模型名。系统 SHALL NOT �
 
 -   **WHEN** Anthropic 模型列表响应含 `has_more: true` 与 `last_id: 'claude-haiku-4-5'`
 -   **THEN** 系统 SHALL 继续请求 `GET {endpoint}/v1/models?limit=1000&after_id=claude-haiku-4-5`,直到 `has_more` 不为 `true`,并按顺序合并各页 `id`
--   **AND** 若 `last_id` 缺失或与上一次的 `after_id` 相同,系统 SHALL 停止翻页并返回已合并的结果
+-   **AND** 若 `last_id` 缺失或与上一次的 `after_id` 相同,系统 SHALL 返回空列表，避免用不完整的分页结果清理偏好
 -   **AND** 任一页请求失败、返回非 2xx 或不含 `data` 数组时,`listModels` SHALL 返回空列表
 -   **AND** 所有分页请求 SHALL 共用同一个 15 秒超时
 
@@ -244,14 +252,14 @@ ModelSelection SHALL 只标识默认 Provider 与模型名。系统 SHALL NOT �
 #### Scenario: 缺少 API Key 时不刷新
 
 -   **WHEN** 该 ProviderConfig 的 `apiKey` 为空白
--   **THEN** 系统 SHALL 提示"API Key is required."且 SHALL NOT 发起请求
+-   **THEN** 系统 SHALL NOT 发起请求；手动刷新时 SHALL 提示"API Key is required."
 
 #### Scenario: 刷新失败或无结果
 
 -   **WHEN** 刷新后过滤得到的列表为空(包括请求失败、4xx/5xx、第三方供应商无 `/models` 端点返回 404 / 405 等情况)
--   **THEN** 系统 SHALL 通过 toast 显示"Unable to fetch model list. Please enter the model name manually."
+-   **THEN** 手动刷新时 SHALL 通过 toast 显示"Unable to fetch model list. Please try again."
 -   **AND** 该 ProviderConfig 的 `modelOptions` 与 `model`、`defaultProviderId`、`defaultModel` SHALL 保持不变
--   **AND** 用户 SHALL 仍能在设置页模型选择框中手动键入模型名,且 SHALL NOT 被阻止保存 ProviderConfig
+-   **AND** 模型偏好 SHALL 保持不变，用户 SHALL 仍能保存 ProviderConfig 并重试刷新
 
 #### Scenario: 刷新后更新默认模型
 
@@ -317,7 +325,7 @@ ModelSelection SHALL 只标识默认 Provider 与模型名。系统 SHALL NOT �
 
 ### Requirement: 设置页模型选择
 
-系统 SHALL 在设置页 Provider 列表下方(至少存在一个 Provider 时)提供 "Model" 选择框。选项 SHALL 为当前使用中 Provider(`defaultModel.providerId`,缺省为 `defaultProviderId`)的 `model` 与 `modelOptions` 去重并按 `sortModelIds` 排序后的结果。选择框 SHALL 允许键入不在列表中的任意模型名(creatable)。
+系统 SHALL 在设置页 Provider 列表下方(至少存在一个 Provider 时)提供 "Model" 选择框。选项 SHALL 为当前使用中 Provider(`defaultModel.providerId`,缺省为 `defaultProviderId`)的 `model` 与 `modelOptions` 去重并按 `sortModelIds` 排序后的结果。选择框 SHALL 允许搜索已有选项，但 SHALL NOT 允许手动创建翻译模型。OpenAI TTS 的模型输入规则不变。
 
 #### Scenario: 从列表选择模型
 
@@ -325,11 +333,10 @@ ModelSelection SHALL 只标识默认 Provider 与模型名。系统 SHALL NOT �
 -   **THEN** `settings.defaultModel` SHALL 为 `{ providerId: <该 Provider id>, model: 'gpt-5.6-sol' }`
 -   **AND** `settings.defaultProviderId` SHALL 同步为该 Provider id
 
-#### Scenario: 手填的模型名生效
+#### Scenario: 不能手填翻译模型
 
--   **WHEN** 用户在选择框中键入并创建 `my-internal-alias-2026`
--   **THEN** `settings.defaultModel.model` SHALL 为 `'my-internal-alias-2026'`,`providerId` 取当前 `defaultModel.providerId`(缺省为 `defaultProviderId`,再缺省为第一个 Provider)
--   **AND** 翻译请求 SHALL 使用该模型名
+-   **WHEN** 用户在选择框中键入一个没有匹配选项的模型名
+-   **THEN** 系统 SHALL NOT 提供创建选项或把输入值保存为默认模型
 
 #### Scenario: 清空模型
 
@@ -425,9 +432,9 @@ ModelSelection SHALL 只标识默认 Provider 与模型名。系统 SHALL NOT �
 
 ### Requirement: 浏览器扩展自定义 Endpoint 权限
 
-浏览器扩展 manifest SHALL 只声明 `permissions: ['storage', 'contextMenus']`,固定 `host_permissions` 仅包含官方 LLM endpoint(`https://api.openai.com/*`、`https://api.anthropic.com/*`)以及内置 TTS / 语言检测所需的域名,并以 `optional_host_permissions: ['http://*/*', 'https://*/*']` 覆盖自定义 endpoint。系统 MUST NOT 声明 `webRequest` 权限,MUST NOT 保留 ChatGPT Arkose / Kimi / ChatGLM token 捕获逻辑。
+浏览器扩展 manifest SHALL 只声明 `permissions: ['storage', 'contextMenus', 'alarms']`,固定 `host_permissions` 仅包含官方 LLM endpoint(`https://api.openai.com/*`、`https://api.anthropic.com/*`)以及内置 TTS / 语言检测所需的域名,并以 `optional_host_permissions: ['http://*/*', 'https://*/*']` 覆盖自定义 endpoint。系统 MUST NOT 声明 `webRequest` 权限,MUST NOT 保留 ChatGPT Arkose / Kimi / ChatGLM token 捕获逻辑。
 
-扩展中经后台转发的每个网络请求(包括模型刷新与翻译)SHALL 先从请求 URL 计算 origin(`<scheme>://<host>[:port]/*`,仅限 http / https);若扩展尚无该 origin 权限,SHALL 调用 `permissions.request({ origins: [origin] })`;若用户拒绝,系统 SHALL 以 `NotAllowedError`("Host permission denied for <origin>")拒绝该请求,且 SHALL NOT 发起网络请求。桌面端不走此授权流程。
+扩展中经后台转发的每个网络请求(包括手动模型刷新与翻译)SHALL 先从请求 URL 计算 origin(`<scheme>://<host>[:port]/*`,仅限 http / https);若扩展尚无该 origin 权限,SHALL 调用 `permissions.request({ origins: [origin] })`;若用户拒绝,系统 SHALL 以 `NotAllowedError`("Host permission denied for <origin>")拒绝该请求,且 SHALL NOT 发起网络请求。桌面端不走此授权流程。
 
 由用户点击触发的操作(Provider 表单的 "Save" 与 Provider 行的 "Refresh")SHALL 在点击处理函数中、任何其它 `await` 之前,直接调用扩展页面的 `browser.permissions.request`(Chromium 为 `chrome.permissions.request`)请求该 Provider 自定义 endpoint 的 origin,使 Firefox 仍处于用户手势上下文中。已授权的 origin SHALL NOT 弹出提示;endpoint 为空(使用官方默认 endpoint)或当前页面没有 `permissions` API(桌面端、content script)时 SHALL 视为无需授权。"Save" SHALL 不等待授权结果即保存配置,被拒绝时以 toast 提示"Permission to access this endpoint was denied.";"Refresh" SHALL 等待授权结果,被拒绝或请求失败时以 toast 提示同一文案且 SHALL NOT 发起模型列表请求。
 
@@ -529,11 +536,12 @@ interface ProviderModelOutputControls {
 -   **THEN** 归一化后的设置 SHALL 只保留一条该组合的记录
 -   **AND** 字段值 SHALL 以最后一条有效记录为准
 
-#### Scenario: 自定义模型记录保留
+#### Scenario: 刷新后清理下架模型与旧手填模型的偏好
 
--   **WHEN** ProviderModelOutputControls 的 `providerId` 仍存在且 `model` 是非空字符串，但该模型名不在 ProviderConfig.modelOptions 中
--   **THEN** 归一化 SHALL 保留该记录
--   **AND** SHALL NOT 仅因为模型列表刷新未返回该模型就删除用户手动配置的输出控制
+-   **WHEN** Provider A 手动或自动刷新得到非空的翻译模型列表
+-   **THEN** 保存后的 ProviderModelOutputControls SHALL 删除 A 下所有不在新列表中的记录，包括旧手填模型和曾经下架的模型
+-   **AND** SHALL 保留 A 下仍在列表中的记录及其它 Provider 的记录，即使模型同名
+-   **AND** 同名模型再次上架时 SHALL NOT 恢复已清理的偏好
 
 #### Scenario: 删除 Provider 时清理记录
 

@@ -22,6 +22,7 @@
 -   用户在网页 input/textarea 中双击或长按选词
 -   用户在主输入框中输入文本后停止输入,不论多久
 -   应用启动 / 窗口获焦 / 剪贴板内容变化 / 设置打开后还原
+-   刷新模型列表，包括因原模型下架而自动切换默认模型
 -   从历史记录恢复一条记录(恢复只回填源文本、译文、语言与模型,不发起请求)
 
 设置结构 SHALL NOT 包含 `autoTranslate`、`selectInputElementsText` 或 `alwaysShowIcons` 字段,`Translator.tsx` 与浏览器扩展 content script 也 SHALL NOT 读取这些字段。

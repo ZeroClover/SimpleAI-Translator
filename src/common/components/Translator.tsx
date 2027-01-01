@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast/headless'
 import { Client as Styletron } from 'styletron-engine-atomic'
@@ -593,17 +593,11 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     )
 
     const { providers, defaultProviderId, defaultModel, providerModelOutputControls } = settings
-    // Only the values that pick the default model may reset the current one; display
-    // preferences must not overwrite a model restored from history.
+    // Refreshing the catalog alone must not overwrite a model restored from history.
+    const configuredModel = resolveModelSelection(settings)
     useDeepCompareEffect(() => {
-        setSelectedModel((currentModel) => {
-            const nextModel = resolveModelSelection({ providers, defaultProviderId, defaultModel })
-            if (currentModel?.providerId === nextModel?.providerId && currentModel?.model === nextModel?.model) {
-                return currentModel
-            }
-            return nextModel
-        })
-    }, [providers, defaultProviderId, defaultModel])
+        setSelectedModel(configuredModel)
+    }, [configuredModel])
 
     useEffect(() => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -721,13 +715,27 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         }
     }, [showSettings])
 
-    useEffect(() => {
-        setTranslateDeps((prev) => ({
-            ...prev,
-            providerId: selectedModel?.providerId,
-            engineModel: selectedModel?.model,
-        }))
-    }, [selectedModel?.model, selectedModel?.providerId])
+    useDeepCompareEffect(() => {
+        const previous = translateDepsRef.current
+        // A refresh can drop the old output controls before the new selection takes effect.
+        // Neither change should send the previous text to a model.
+        if (
+            previous.providerId === configuredModel?.providerId &&
+            previous.engineModel &&
+            previous.engineModel !== configuredModel?.model &&
+            selectedProvider?.modelOptions?.length &&
+            !selectedProvider.modelOptions.includes(previous.engineModel)
+        ) {
+            skipNextTranslateRef.current = true
+        }
+        if (previous.providerId !== selectedModel?.providerId || previous.engineModel !== selectedModel?.model) {
+            setTranslateDeps((prev) => ({
+                ...prev,
+                providerId: selectedModel?.providerId,
+                engineModel: selectedModel?.model,
+            }))
+        }
+    }, [selectedModel, configuredModel, selectedProvider?.modelOptions])
 
     const changeSelectedModel = useCallback(
         (model: ModelSelection) => {
@@ -776,15 +784,15 @@ function InnerTranslator(props: IInnerTranslatorProps) {
 
     const { externalOriginalText } = useTranslatorStore()
 
+    const receiveExternalText = useEffectEvent((text: string) => {
+        setEditableText(text)
+        void getTranslateDeps(text).then(setTranslateDeps)
+    })
     useEffect(() => {
-        if (externalOriginalText === undefined) {
-            return
+        if (externalOriginalText !== undefined) {
+            receiveExternalText(externalOriginalText)
         }
-        setEditableText(externalOriginalText)
-        getTranslateDeps(externalOriginalText).then((v) => {
-            setTranslateDeps(v)
-        })
-    }, [externalOriginalText, getTranslateDeps, props.uuid])
+    }, [externalOriginalText, props.uuid])
 
     useEffect(() => {
         setEditableText(translateDeps.text)
@@ -1093,7 +1101,10 @@ function InnerTranslator(props: IInnerTranslatorProps) {
             }
         },
         [
-            requestProviderConfig,
+            requestProviderConfig?.protocol,
+            requestProviderConfig?.endpoint,
+            requestProviderConfig?.apiKey,
+            requestProviderConfig?.extraHeaders,
             requestProviderId,
             requestModel,
             requestOutputControls,

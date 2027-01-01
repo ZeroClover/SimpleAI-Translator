@@ -1,10 +1,42 @@
 /* eslint-disable no-case-declarations */
 import browser from 'webextension-polyfill'
 import { BackgroundEventNames } from '../../common/background/eventnames'
-import { BackgroundFetchRequestMessage, BackgroundFetchResponseMessage } from '../../common/background/fetch'
+import {
+    BackgroundFetchRequestMessage,
+    BackgroundFetchResponseMessage,
+    getHostPermissionOrigin,
+} from '../../common/background/fetch'
+import { MODEL_REFRESH_MINUTES, refreshTranslationModels } from '../../common/model-refresh'
 import { historyInternalService } from '../../common/internal-services/history'
 
+const MODEL_REFRESH_ALARM = 'refresh-translation-models'
+
+function refreshModels() {
+    // The background cannot open a fetch port to itself or request new host permissions.
+    return refreshTranslationModels({
+        fetcher: async (url, init) => {
+            const origin = getHostPermissionOrigin(url)
+            if (!origin || !(await browser.permissions.contains({ origins: [origin] }))) {
+                throw new DOMException('Host permission denied', 'NotAllowedError')
+            }
+            return fetch(url, init)
+        },
+    }).catch(console.error)
+}
+
 export function startBackground() {
+    const schedule = () => {
+        browser.alarms.create(MODEL_REFRESH_ALARM, { periodInMinutes: MODEL_REFRESH_MINUTES })
+        void refreshModels()
+    }
+    browser.runtime.onStartup.addListener(schedule)
+    browser.runtime.onInstalled.addListener(schedule)
+    browser.alarms.onAlarm.addListener(({ name }) => {
+        if (name === MODEL_REFRESH_ALARM) {
+            void refreshModels()
+        }
+    })
+
     browser.contextMenus?.create(
         {
             id: 'open-translator',

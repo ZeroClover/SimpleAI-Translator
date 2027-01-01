@@ -5,6 +5,7 @@ import {
     IEngine,
     IMessageRequest,
     IModel,
+    ModelFetcher,
     sendProtocolRequest,
     StructuredOutputRequest,
 } from '../interfaces'
@@ -64,8 +65,8 @@ function getOutputText(output: unknown[]): string {
 export class OpenAIResponsesEngine implements IEngine {
     constructor(private readonly providerConfig: EngineProviderConfig) {}
 
-    async listModels(): Promise<IModel[]> {
-        return (await listModels(this.providerConfig)).map((id) => ({ id, name: id }))
+    async listModels(fetcher?: ModelFetcher): Promise<IModel[]> {
+        return (await listModels(this.providerConfig, fetcher)).map((id) => ({ id, name: id }))
     }
 
     async sendMessage(req: IMessageRequest): Promise<void> {

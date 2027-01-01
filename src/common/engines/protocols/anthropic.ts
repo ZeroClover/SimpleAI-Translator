@@ -7,6 +7,7 @@ import {
     IEngine,
     IMessageRequest,
     IModel,
+    ModelFetcher,
     sendProtocolRequest,
     StructuredOutputRequest,
 } from '../interfaces'
@@ -130,9 +131,11 @@ function getRefusalMessage(resp: unknown): string {
     return 'The model refused to answer.'
 }
 
-export async function listModels(providerConfig: ProviderConfig): Promise<string[]> {
+export async function listModels(
+    providerConfig: ProviderConfig,
+    fetcher: ModelFetcher = getUniversalFetch()
+): Promise<string[]> {
     try {
-        const fetcher = getUniversalFetch()
         // One deadline for the whole listing, across all pages.
         const signal = AbortSignal.timeout(15000)
         const ids: string[] = []
@@ -161,8 +164,12 @@ export async function listModels(providerConfig: ProviderConfig): Promise<string
                     .filter((id: unknown): id is string => typeof id === 'string')
             )
             const lastId = data.last_id
-            if (data.has_more !== true || typeof lastId !== 'string' || !lastId || lastId === afterId) {
+            if (data.has_more !== true) {
                 return ids
+            }
+            // An incomplete list must not cause preferences for later pages to be deleted.
+            if (typeof lastId !== 'string' || !lastId || lastId === afterId) {
+                return []
             }
             afterId = lastId
         }
@@ -174,8 +181,8 @@ export async function listModels(providerConfig: ProviderConfig): Promise<string
 export class AnthropicEngine implements IEngine {
     constructor(private readonly providerConfig: EngineProviderConfig) {}
 
-    async listModels(): Promise<IModel[]> {
-        return (await listModels(this.providerConfig)).map((id) => ({ id, name: id }))
+    async listModels(fetcher?: ModelFetcher): Promise<IModel[]> {
+        return (await listModels(this.providerConfig, fetcher)).map((id) => ({ id, name: id }))
     }
 
     async sendMessage(req: IMessageRequest): Promise<void> {

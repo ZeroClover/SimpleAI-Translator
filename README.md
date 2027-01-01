@@ -39,7 +39,7 @@ Example configurations:
 
 Gemini's OpenAI-compatible API has no `/responses` endpoint, so use `openai-chat` for it.
 
-The `Refresh` button next to each provider loads available models from the provider API. Chat and translation model lists are filtered to hide embedding, realtime, audio, transcription, moderation, TTS, image, video, and search-specific models. The model field also accepts free-form text, so private model aliases and providers without a `/models` endpoint remain usable.
+Choose **Refresh** next to a provider to load its translation models from `/models`. You can search the list but cannot add model names manually. Chat and translation model lists are filtered to hide embedding, realtime, audio, transcription, moderation, TTS, image, video, and search-specific models. The desktop app and browser extension refresh all providers at app or browser startup and every 24 hours while running. The extension skips sites without permission. A nonempty result removes preferences for models missing from the list and replaces a missing default with the first model. Failed or empty refreshes leave settings unchanged.
 
 The settings below the default model are stored per provider and model:
 
@@ -94,7 +94,7 @@ Each release includes browser extension packages:
 -   `SimpleAI-Translator-chromium-extension-<version>.zip`: unzip it, open `chrome://extensions`, enable `Developer mode`, then choose `Load unpacked` and select the unzipped folder.
 -   `SimpleAI-Translator-firefox-extension-<version>.xpi`: the package is not signed by Mozilla. Load it from `about:debugging` -> `This Firefox` -> `Load Temporary Add-on`, or install it permanently in Firefox Developer Edition or Nightly with `xpinstall.signatures.required` set to `false`.
 
-After installation, open settings, add an LLM Provider, select a default model, and refresh the current page.
+After installation, open settings, add an LLM Provider, refresh its models, select a default model, and refresh the current page.
 
 ## Desktop Clip Extensions
 

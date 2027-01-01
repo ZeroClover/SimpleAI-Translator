@@ -1,8 +1,14 @@
-import useSWR from 'swr'
+import useSWR, { mutate as revalidate } from 'swr'
 
 import { ISettings } from '../types'
 import { getSettings, normalizeSettings, setSettings } from '../utils'
 import { useCallback } from 'react'
+
+globalThis.chrome?.storage?.onChanged.addListener((changes, area) => {
+    if (area === 'sync' && (changes.providers || changes.providerModelOutputControls || changes.defaultModel)) {
+        void revalidate('settings')
+    }
+})
 
 export function useSettings(): {
     settings: ISettings

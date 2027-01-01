@@ -42,7 +42,7 @@ import { Slider } from 'baseui/slider'
 import { GlobalSuspense } from './GlobalSuspense'
 import { TbCloudNetwork } from 'react-icons/tb'
 import { Cell, Grid } from 'baseui/layout-grid'
-import useSWR from 'swr'
+import useSWR, { mutate } from 'swr'
 import { Skeleton } from 'baseui/skeleton'
 import { SpeakerIcon } from './SpeakerIcon'
 import { RxSpeakerLoud } from 'react-icons/rx'
@@ -51,7 +51,8 @@ import { ProxyTester } from './ProxyTester'
 import NumberInput from './NumberInput'
 import { ProviderForm, ProviderFormValue } from './ProviderForm'
 import { v4 as uuidv4 } from 'uuid'
-import { filterChatModels, filterTTSModels, sortModelIds } from '../engines/model-filter'
+import { filterTTSModels, sortModelIds } from '../engines/model-filter'
+import { refreshTranslationModels } from '../model-refresh'
 import { getEngine } from '../engines'
 import { requestHostPermission } from '../background/fetch'
 
@@ -1167,43 +1168,18 @@ function LLMProvidersSettings({
             }
             setRefreshingProviderId(provider.id)
             try {
-                const models = await getEngine({
-                    ...provider,
-                    model: provider.model || 'model',
-                }).listModels()
-                const ids = sortModelIds(filterChatModels(models.map((model) => model.id)))
-                if (ids.length === 0) {
-                    toast(t('Unable to fetch model list. Please enter the model name manually.'))
-                    return
+                if (await refreshTranslationModels({ provider })) {
+                    await mutate('settings')
+                } else {
+                    toast(t('Unable to fetch model list. Please try again.'))
                 }
-                const nextProviders = providers.map((item) => {
-                    if (item.id !== provider.id) {
-                        return item
-                    }
-                    return {
-                        ...item,
-                        modelOptions: ids,
-                        model: item.model || ids[0],
-                    }
-                })
-                const nextDefaultProviderId = defaultProviderId ?? provider.id
-                const nextDefaultModel = defaultModel
-                    ? defaultModel.providerId === provider.id && !ids.includes(defaultModel.model)
-                        ? { providerId: provider.id, model: ids[0] }
-                        : defaultModel
-                    : nextDefaultProviderId === provider.id
-                      ? { providerId: provider.id, model: ids[0] }
-                      : null
-                onChange(nextProviders, nextDefaultProviderId, nextDefaultModel, providerModelOutputControls)
-            } catch (error) {
-                toast(
-                    error instanceof Error ? t(error.message) : t('Unable to fetch model list. Please enter manually.')
-                )
+            } catch {
+                toast(t('Unable to fetch model list. Please try again.'))
             } finally {
                 setRefreshingProviderId(null)
             }
         },
-        [defaultModel, defaultProviderId, onChange, providerModelOutputControls, providers, t]
+        [t]
     )
 
     return (
@@ -1320,7 +1296,6 @@ function LLMProvidersSettings({
                     <div style={{ color: theme.colors.contentPrimary, fontWeight: 600 }}>{t('Model')}</div>
                     <Select
                         size='compact'
-                        creatable
                         options={modelOptions}
                         value={selectedModelOption ? [selectedModelOption] : []}
                         placeholder={t('Model')}
@@ -1352,20 +1327,6 @@ function LLMProvidersSettings({
                                     {
                                         providerId,
                                         model,
-                                    },
-                                    providerModelOutputControls
-                                )
-                                return
-                            }
-                            const selectedModel = option.id
-                            if (typeof selectedModel === 'string') {
-                                const providerId = defaultModel?.providerId ?? defaultProviderId ?? providers[0].id
-                                onChange(
-                                    providers,
-                                    providerId,
-                                    {
-                                        providerId,
-                                        model: selectedModel,
                                     },
                                     providerModelOutputControls
                                 )

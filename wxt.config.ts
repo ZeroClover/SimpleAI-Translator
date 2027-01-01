@@ -36,7 +36,7 @@ export default defineConfig({
         action: {
             default_icon: 'icon.png',
         },
-        permissions: ['storage', 'contextMenus'],
+        permissions: ['storage', 'contextMenus', 'alarms'],
         host_permissions: [
             'https://api.openai.com/*',
             'https://api.anthropic.com/*',

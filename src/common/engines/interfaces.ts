@@ -36,8 +36,10 @@ export interface IMessageRequest {
     signal: AbortSignal
 }
 
+export type ModelFetcher = (url: string, init: RequestInit) => Promise<Response>
+
 export interface IEngine {
-    listModels(): Promise<IModel[]>
+    listModels(fetcher?: ModelFetcher): Promise<IModel[]>
     sendMessage(req: IMessageRequest): Promise<void>
 }
 

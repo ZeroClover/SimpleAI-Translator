@@ -39,7 +39,7 @@ Endpoint 留空时，应用使用对应协议的官方 Endpoint：`openai-chat` 
 
 Gemini 的 OpenAI 兼容 API 没有 `/responses` 端点，因此请使用 `openai-chat`。
 
-每个 Provider 旁的 `刷新` 按钮会从 Provider API 拉取可用模型。对话/翻译模型列表会过滤嵌入、实时语音、音频、转录、审核、TTS、图像、视频与搜索专用模型。模型字段仍支持手动输入，因此私有模型别名和不提供 `/models` 端点的服务仍可使用。
+点击 Provider 旁的 `刷新`，从 `/models` 获取翻译模型。可以搜索列表中的模型，不能手动添加模型名。对话/翻译模型列表会过滤嵌入、实时语音、音频、转录、审核、TTS、图像、视频与搜索专用模型。桌面应用和浏览器扩展分别在应用或浏览器启动时、运行期间每 24 小时自动刷新所有 Provider。扩展会跳过未授权的站点。刷新结果非空时，系统会清理列表外模型的偏好；若默认模型已下架，会改用列表第一项。刷新失败或结果为空时保留原设置。
 
 默认模型下方的设置按 Provider 与模型分别保存：
 
@@ -94,7 +94,7 @@ https://github.com/nextai-translator/nextai-translator/tree/v-pre-slim
 -   `SimpleAI-Translator-chromium-extension-<version>.zip`：解压后打开 `chrome://extensions`，开启 `开发者模式`，点击 `加载已解压的扩展程序` 并选择解压后的目录。
 -   `SimpleAI-Translator-firefox-extension-<version>.xpi`：该安装包未经 Mozilla 签名。可在 `about:debugging` -> `此 Firefox` -> `临时载入附加组件` 中加载，或在 Firefox Developer Edition / Nightly 中将 `xpinstall.signatures.required` 设为 `false` 后永久安装。
 
-安装后打开设置，添加 LLM Provider，选择默认模型，然后刷新当前网页。
+安装后打开设置，添加 LLM Provider，刷新模型列表，选择默认模型，然后刷新当前网页。
 
 ## 桌面端划词扩展
 
